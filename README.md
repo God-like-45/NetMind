@@ -33,7 +33,7 @@ NetMind addresses these problems through a highly scalable, automated pipeline:
 ┌───────────────────────────────────────────────────────────────────────────┐
 │                          NetMind Platform                                 │
 ├─────────────────────────────┬─────────────────────────────────────────────┤
-│   Frontend (Next.js 14)     │          API (FastAPI)                      │
+│   Frontend (Next.js 16)     │          API (FastAPI)                      │
 │   - Dashboard               │          - REST Endpoints                   │
 │   - Incident Management     │          - PostgreSQL ORM (SQLAlchemy)      │
 │   - Topology Viewer         │          - RAG Queries                      │
@@ -67,7 +67,7 @@ NetMind addresses these problems through a highly scalable, automated pipeline:
 | **Database** | PostgreSQL 16 | ACID-compliant relational storage for topology, telemetry metadata, and incident state. |
 | **Vector DB (RAG)** | Qdrant | Fast, scalable similarity search for embedding and retrieving historical runbooks. |
 | **AI Agent** | LangGraph, Ollama | Deterministic state-machine workflow for AI investigation; runs entirely locally using `llama3.2:3b`. |
-| **Frontend UI** | Next.js 14, React | Modern, responsive dashboard with real-time state polling and clean UI aesthetics. |
+| **Frontend UI** | Next.js 16, React | Modern, responsive dashboard with real-time state polling and clean UI aesthetics. |
 | **Infrastructure** | Docker Compose | Containerized architecture for seamless local deployment and networking. |
 
 ---
@@ -96,13 +96,13 @@ docker exec -it netmind-ollama ollama pull llama3.2:3b
 cd backend
 python -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[ml,rag,agent]"
 
 # Run migrations and seed RAG
 python scripts/seed_rag.py
 
 # Start API
-uvicorn netmind.api.main:app --host 0.0.0.0 --port 8001
+uvicorn netmind.main:app --host 0.0.0.0 --port 8001
 
 # Start Background Workers (in separate terminals)
 python -m netmind.workers.telemetry_worker
@@ -142,6 +142,54 @@ npm run dev
 
 - **Human-in-the-Loop:** The AI cannot autonomously execute config changes. It surfaces a confidence score and explicitly requests human approval (`MITIGATED` state) for zero-trust compliance.
 - **Air-Gapped LLM:** Inference runs locally via Ollama, ensuring proprietary network topology and incidents never leave the VPC.
+
+## 🔒 Security Posture
+
+Implemented controls:
+
+- **No default JWT secret.** The signing key is required from the environment; placeholder
+  or short (<32 char) secrets refuse to boot in production (`core/security.py`).
+- **Role-based document access in RAG.** Document roles are derived from the authenticated
+  user (JWT → DB → role mapping), never from the request body, and filtering happens inside
+  the Qdrant vector search.
+- **Authenticated sensitive endpoints.** `/api/v1/rag/*`, `/api/v1/predictions/*`, the agent
+  endpoint and incident mutations require a bearer token. Trusted internal callers may use
+  `X-Internal-Key` (`INTERNAL_API_KEY`), which is disabled unless configured.
+- **Rate limiting** per client IP with a configurable window (`RATE_LIMIT_DEFAULT`),
+  failing open on Redis errors and exempting health probes.
+- **All application data endpoints require authentication**, including the read endpoints
+  (`/incidents`, `/network`, `/topology`, `/models`). Only `/health` and `/auth/login` are
+  public. The frontend attaches the bearer token and redirects to `/login` on a 401.
+- **Audit trail** for incident actions, recording the acting user.
+
+## 📈 Telemetry & Drift
+
+Every metric observation is persisted to `telemetry_samples` (migration `b7c1e5d9a2f4`), so
+device metrics are recorded history rather than inferred from the latest incident:
+
+- `GET /api/v1/network/devices/{id}` — latest value per metric, plus `data_available`
+- `GET /api/v1/network/devices/{id}/metrics?metric=...&minutes=60` — time series for charts
+- `POST /api/v1/models/drift/run` — two-sample Kolmogorov-Smirnov test between the current
+  window (default 6 minutes) and the preceding reference window (default 1 hour), written to
+  `model_health` and rendered by `GET /api/v1/models/models`
+
+```bash
+# after ~10 minutes of telemetry, check every recorded metric
+curl -X POST "http://localhost:8001/api/v1/models/drift/run" -H "Authorization: Bearer $TOKEN"
+```
+
+Drift needs at least 30 samples per window and reports `insufficient_data` rather than a
+result when it does not have them. Because the windows are adjacent, the reference always
+requires history older than the current window — the defaults are sized so a fresh
+install produces a result within minutes instead of after a day. On PostgreSQL the table should be converted to a
+TimescaleDB hypertable with a retention policy.
+
+Known limitations (deliberate, documented):
+
+- The JWT is stored in `localStorage`. HttpOnly cookies + CSRF protection is the next step.
+- Access tokens only (30 min). Refresh tokens are configured but not implemented.
+- There is no UI-level route guard: pages load, then redirect to `/login` on the first 401.
+- `telemetry_samples` has no retention policy yet and is written one row per sample.
 
 ## 📄 License
 MIT License. See LICENSE file.

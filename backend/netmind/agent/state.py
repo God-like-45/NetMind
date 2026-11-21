@@ -31,6 +31,12 @@ class WorkflowState(TypedDict, total=False):
     recommendation: Dict[str, Any]
     audit_log: List[Dict[str, Any]]
     error: Optional[str]
+    # Caller identity for tool authorisation. Set from the authenticated principal;
+    # never hardcoded inside a node.
+    user_roles: List[str]
+    user_token: Optional[str]
+    # Per-source availability, so the validator can discount missing evidence.
+    evidence_availability: Dict[str, bool]
 
 # Structured output schemas for the LLM
 class PlanOutput(BaseModel):

@@ -74,6 +74,11 @@ class KafkaSettings(BaseSettings):
     topic_config_changes: str = "netmind.config_changes"
     topic_anomalies: str = "netmind.anomalies"
     topic_incidents: str = "netmind.incidents"
+    # Consumed by the agent worker. Previously a bare string literal in the workers,
+    # which meant it never appeared in the topic inventory or the admin client.
+    topic_incident_events: str = "incident-events"
+    # Terminal topic for messages that exhausted their retries.
+    topic_dlq: str = "netmind.dlq"
 
     @property
     def all_topics(self) -> list[str]:
@@ -85,6 +90,8 @@ class KafkaSettings(BaseSettings):
             self.topic_config_changes,
             self.topic_anomalies,
             self.topic_incidents,
+            self.topic_incident_events,
+            self.topic_dlq,
         ]
 
 
@@ -147,6 +154,15 @@ class Settings(BaseSettings):
     # ─── Rate limiting ───────────────────────────────────────────────────────
     rate_limit_default: str = "100/minute"
     rate_limit_agent: str = "10/minute"
+
+    # ─── Service-to-service auth ─────────────────────────────────────────────
+    # When set, trusted internal callers (workers, the agent's tool layer) may present
+    # it in the X-Internal-Key header instead of a user bearer token. Leave unset to
+    # disable service access entirely (then only user tokens work).
+    internal_api_key: SecretStr | None = Field(
+        default=None,
+        description="Optional shared key enabling trusted internal service calls",
+    )
 
     @field_validator("api_cors_origins", mode="before")
     @classmethod

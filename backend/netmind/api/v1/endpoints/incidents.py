@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
-from netmind.api.dependencies import get_current_operator_user
+from netmind.api.dependencies import Principal, get_current_operator_user, get_principal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -11,22 +11,31 @@ from netmind.models.incident import Incident, IncidentStatus, IncidentAudit
 from netmind.models.topology import Device, Interface, Link, Service
 from netmind.db.session import get_db_session
 from netmind.core.kafka import get_kafka_producer
-import json
+from netmind.core.config import get_kafka_settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
 async def publish_incident_event(incident_id: str, action: str):
+    """Publish an incident event so the agent worker can investigate it.
+
+    The producer is configured with a JSON value_serializer, so the event is passed as a
+    dict. An earlier version pre-serialised it to bytes, which the serializer could not
+    JSON-encode; the resulting TypeError was swallowed by a bare `except: pass`, so
+    incidents were created but never investigated. Failures are now logged.
+    """
     try:
         producer = await get_kafka_producer()
         event = {
             "incident_id": incident_id,
             "action": action,
-            "system": "incident-engine"
+            "system": "incident-engine",
         }
-        await producer.send_and_wait("incident-events", json.dumps(event).encode("utf-8"))
-    except Exception as e:
-        # Ignore kafka failures for now so we don't break the API completely
-        pass
+        await producer.send_and_wait(get_kafka_settings().topic_incident_events, event)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Failed to publish incident event for %s: %s", incident_id, exc)
 
 @router.post("", response_model=IncidentResponse, status_code=status.HTTP_201_CREATED)
 async def create_incident(
@@ -76,9 +85,11 @@ async def create_incident(
             correlation_id=incident_in.correlation_id
         )
         db.add(new_incident)
-        await db.commit()
-        await db.refresh(new_incident)
-        
+        # flush(), not commit(): the generated id is needed for the audit foreign keys,
+        # but committing here would make the incident visible without its audit trail if
+        # anything failed in between.
+        await db.flush()
+
         # Insert audit trail for creation timeline
         audit_records = [
             IncidentAudit(incident_id=new_incident.id, action="anomaly detected", timestamp=det_time, details={"metric": incident_in.triggering_metric}),
@@ -88,9 +99,10 @@ async def create_incident(
         ]
         db.add_all(audit_records)
         new_incident.status = IncidentStatus.INVESTIGATING
+        # Single atomic commit for the incident and its audit trail.
         await db.commit()
         await db.refresh(new_incident)
-        
+
         # Async processing trigger via background tasks (Kafka)
         background_tasks.add_task(publish_incident_event, new_incident.id, "created")
         
@@ -103,7 +115,8 @@ async def create_incident(
 
 @router.get("", response_model=List[IncidentResponse])
 async def list_incidents(
-    db: AsyncSession = Depends(get_db_session), 
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_principal),
     skip: int = 0,
     limit: int = 100,
     status: Optional[str] = None,
@@ -122,7 +135,11 @@ async def list_incidents(
     return result.scalars().all()
 
 @router.get("/{incident_id}", response_model=IncidentResponse)
-async def get_incident(incident_id: str, db: AsyncSession = Depends(get_db_session)):
+async def get_incident(
+    incident_id: str,
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_principal),
+):
     result = await db.execute(
         select(Incident)
         .options(selectinload(Incident.audit_trail))
@@ -204,7 +221,11 @@ async def act_on_incident(
     return incident
 
 @router.get("/{incident_id}/root-cause")
-async def get_root_cause_baseline(incident_id: str, db: AsyncSession = Depends(get_db_session)):
+async def get_root_cause_baseline(
+    incident_id: str,
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_principal),
+):
     # 1. Fetch incident
     result = await db.execute(select(Incident).where(Incident.id == incident_id))
     incident = result.scalars().first()

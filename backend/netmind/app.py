@@ -45,6 +45,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings = get_settings()
     configure_logging()
 
+    # Fail fast (in production) on a placeholder or weak JWT signing secret.
+    from netmind.core.security import assert_secure_jwt_config
+
+    assert_secure_jwt_config()
+
     logger.info(
         "NetMind API starting",
         version=__version__,
@@ -138,17 +143,13 @@ def create_app() -> FastAPI:
             )
         return response
 
-    # ─── Production Engineering Middleware (Request ID, Timing, Rate Limiting) 
+    # ─── Production Engineering Middleware (Request ID, Timing, Rate Limiting) ──
+    # The Redis client is resolved lazily inside the middleware, on first request.
+    # Resolving it here ran before the lifespan called init_redis(), which raised
+    # RuntimeError, was swallowed, and silently disabled rate limiting entirely.
     from netmind.api.middleware import ProductionEngineeringMiddleware
-    from netmind.core.redis_client import get_redis_client
 
-    redis_client = None
-    try:
-        redis_client = get_redis_client()
-    except RuntimeError:
-        logger.warning("Redis not available for middleware.")
-
-    app.add_middleware(ProductionEngineeringMiddleware, redis_client=redis_client)
+    app.add_middleware(ProductionEngineeringMiddleware)
 
     # ─── Routers ─────────────────────────────────────────────────────────────
     app.include_router(api_v1_router)

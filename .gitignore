@@ -84,3 +84,7 @@ models/
 # ─── Test artifacts ──────────────────────────────────────────────────────────
 test-results/
 coverage.xml
+
+# ─── Nested repo backup ──────────────────────────────────────────────────────
+# frontend is tracked as plain files; its old nested .git dir is kept locally only
+frontend/.git.disabled/

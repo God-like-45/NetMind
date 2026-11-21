@@ -3,13 +3,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from typing import List, Dict, Any
+from netmind.api.dependencies import Principal, get_principal
 from netmind.db.session import get_db_session
 from netmind.models.topology import Region, Device, Interface, Link, Service
 
 router = APIRouter()
 
 @router.get("", response_model=Dict[str, Any])
-async def get_topology(db: AsyncSession = Depends(get_db_session)):
+async def get_topology(
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_principal),
+):
     # Fetch all topology elements
     regions = (await db.execute(select(Region))).scalars().all()
     devices = (await db.execute(select(Device))).scalars().all()

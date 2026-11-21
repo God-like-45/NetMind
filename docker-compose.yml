@@ -232,6 +232,8 @@ services:
       - "127.0.0.1:5000:5000"
 
   # ─── Ollama (Phase 6+) ──────────────────────────────────────────────────
+  
+  # Ollama (GPU-enabled local LLM backend)
   ollama:
     image: ollama/ollama:latest
     container_name: netmind-ollama
@@ -242,6 +244,10 @@ services:
       - ./data/ollama:/root/.ollama
     ports:
       - "127.0.0.1:11434:11434"
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+    gpus: all
+
 
   # ─── Qdrant (Phase 6) ───────────────────────────────────────────────────
   qdrant:

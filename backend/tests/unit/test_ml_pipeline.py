@@ -13,6 +13,22 @@ from unittest.mock import patch, MagicMock
 # - model unavailable
 # - inference failure
 
+@pytest.fixture(autouse=True)
+def _authenticate_requests(client):
+    """
+    Inference endpoints now require an authenticated caller. Authenticate as a trusted
+    internal service for these tests; authorisation itself is covered in test_agent.py
+    and the auth tests.
+    """
+    from netmind.api.dependencies import Principal, require_operator_or_service
+
+    client.app.dependency_overrides[require_operator_or_service] = lambda: Principal(
+        roles=["ADMIN"], user=None, is_service=True
+    )
+    yield
+    client.app.dependency_overrides.clear()
+
+
 @pytest.fixture
 def mock_mlflow_model():
     model = MagicMock()

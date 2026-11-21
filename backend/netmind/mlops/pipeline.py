@@ -7,14 +7,15 @@ class MLPipeline:
         self.experiment_name = experiment_name
         mlflow.set_experiment(experiment_name)
 
-    def run(self, 
-            data_version: str, 
-            train_fn: Callable, 
-            eval_fn: Callable, 
+    def run(self,
+            data_version: str,
+            train_fn: Callable,
+            eval_fn: Callable,
             schema: list,
-            model_name: str,
-            model_version: str,
-            dataset_id: str) -> bool:
+            model_name: str = "IsolationForest",
+            model_version: str = "1.0.0",
+            dataset_id: str = "synthetic-v1",
+            artifact_path: str | None = None) -> bool:
         """
         Runs the full MLOps pipeline:
         data -> validation -> feature engineering -> training -> evaluation -> model validation -> registry -> deployment
@@ -44,9 +45,21 @@ class MLPipeline:
             is_valid = ModelValidator.validate_model(metrics, schema, latency_ms)
             
             if is_valid:
-                print("Registering model in MLflow...")
-                # Note: In a real environment, we'd log the model properly using mlflow.sklearn.log_model
-                # mlflow.sklearn.log_model(model, "model", registered_model_name=f"{self.experiment_name}_model")
+                # Persist the artifact. Without this the run is metadata-only and the
+                # inference endpoints cannot load a model, so they always fall back.
+                if hasattr(model, "predict"):
+                    import mlflow.sklearn
+
+                    mlflow.sklearn.log_model(
+                        model,
+                        artifact_path=artifact_path or "model",
+                        registered_model_name=f"{self.experiment_name}_model",
+                    )
+                else:
+                    print(
+                        "WARNING: train_fn returned a non-estimator; no artifact logged. "
+                        "Predictions will use the rule fallback."
+                    )
                 mlflow.log_param("artifact_location", mlflow.get_artifact_uri())
                 mlflow.log_param("status", "promoted")
                 return True

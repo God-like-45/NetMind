@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from netmind.db.session import get_db_session
+from netmind.api.dependencies import Principal, require_operator_or_service
 from netmind.schemas.prediction import PredictionRequest, PredictionResponse, AnomalyResponse
 from netmind.models.ml import Prediction, AnomalyDetection
 from netmind.ml.loader import get_model_loader
@@ -57,7 +58,11 @@ def get_failure_risk(features: dict) -> tuple[int, float, str, str, float]:
         return 0, 0.05, "hist_gradient_boosting", "fallback", latency
 
 @router.post("/anomaly", response_model=AnomalyResponse)
-async def predict_anomaly(req: PredictionRequest, db: AsyncSession = Depends(get_db_session)):
+async def predict_anomaly(
+    req: PredictionRequest,
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_operator_or_service),
+):
     try:
         score, model_name, version, latency = get_anomaly_score(req.features)
         
@@ -104,7 +109,11 @@ async def predict_anomaly(req: PredictionRequest, db: AsyncSession = Depends(get
         raise HTTPException(status_code=500, detail="Prediction failed")
 
 @router.post("/failure-risk", response_model=PredictionResponse)
-async def predict_failure_risk(req: PredictionRequest, db: AsyncSession = Depends(get_db_session)):
+async def predict_failure_risk(
+    req: PredictionRequest,
+    db: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_operator_or_service),
+):
     try:
         pred, prob, model_name, version, latency = get_failure_risk(req.features)
         
