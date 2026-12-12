@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
-
 from netmind.core.config import (
     KafkaSettings,
     PostgresSettings,
@@ -13,6 +10,7 @@ from netmind.core.config import (
     Settings,
     get_settings,
 )
+from pydantic import ValidationError
 
 
 class TestPostgresSettings:
@@ -86,12 +84,14 @@ class TestRedisSettings:
 class TestKafkaSettings:
     """Test Kafka settings."""
 
-    def test_all_topics_returns_six_topics(self) -> None:
-        """all_topics must include all six NetMind topic names."""
+    def test_all_topics_returns_every_topic(self) -> None:
+        """all_topics must include every topic the workers use, including the DLQ."""
         settings = KafkaSettings(bootstrap_servers="kafka:9092")
         topics = settings.all_topics
-        assert len(topics) == 6
-        assert all(t.startswith("netmind.") for t in topics)
+        assert len(topics) == 8
+        assert settings.topic_dlq in topics
+        assert settings.topic_incident_events in topics
+        assert all(t.startswith("netmind.") or t == "incident-events" for t in topics)
 
     def test_default_bootstrap_servers(self) -> None:
         """Default bootstrap servers should match docker-compose service name."""
@@ -128,7 +128,7 @@ class TestSettings:
 
     def test_log_level_valid_values(self) -> None:
         """log_level must reject invalid values."""
-        with pytest.raises(Exception):  # pydantic ValidationError
+        with pytest.raises(ValidationError):
             Settings(
                 log_level="INVALID",  # type: ignore[call-arg]
                 postgres_password="x",  # type: ignore[call-arg]

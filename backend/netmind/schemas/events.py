@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import ClassVar, Literal
+
 from pydantic import BaseModel, Field
-from typing import Literal
 
 
 class TelemetryEvent(BaseModel):
@@ -11,9 +12,7 @@ class TelemetryEvent(BaseModel):
     metric_value: float
 
     class Config:
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
+        json_encoders: ClassVar[dict] = {datetime: lambda v: v.isoformat()}
 
 
 class AlarmEvent(BaseModel):

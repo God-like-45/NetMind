@@ -1,15 +1,17 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from typing import List, Dict, Any
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from netmind.api.dependencies import Principal, get_principal
 from netmind.db.session import get_db_session
-from netmind.models.topology import Region, Device, Interface, Link, Service
+from netmind.models.topology import Device, Interface, Link, Region, Service
 
 router = APIRouter()
 
-@router.get("", response_model=Dict[str, Any])
+
+@router.get("", response_model=dict[str, Any])
 async def get_topology(
     db: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(get_principal),
@@ -32,20 +34,29 @@ async def get_topology(
         edges.append({"source": d.region_id, "target": d.id, "type": "hosts"})
 
     for i in interfaces:
-        nodes.append({"id": i.id, "label": f"{i.device_id[:5]}-{i.name}", "type": "interface", "group": "interface"})
+        nodes.append(
+            {
+                "id": i.id,
+                "label": f"{i.device_id[:5]}-{i.name}",
+                "type": "interface",
+                "group": "interface",
+            }
+        )
         edges.append({"source": i.device_id, "target": i.id, "type": "hosts"})
 
-    for l in links:
-        edges.append({
-            "source": l.source_interface_id, 
-            "target": l.target_interface_id, 
-            "type": "connected_to",
-            "capacity": l.capacity_mbps,
-            "latency": l.latency_ms
-        })
+    for link in links:
+        edges.append(
+            {
+                "source": link.source_interface_id,
+                "target": link.target_interface_id,
+                "type": "connected_to",
+                "capacity": link.capacity_mbps,
+                "latency": link.latency_ms,
+            }
+        )
 
-    # Assuming Services depend on specific devices (mocking this connection as it's not strictly in schema)
-    # If the schema had a relationship we would map it here. For now just list them.
+    # Services are listed as nodes. The schema has no service-to-device relation yet,
+    # so no edges are drawn for them.
     for s in services:
         nodes.append({"id": s.id, "label": s.name, "type": "service", "group": "service"})
         # We can map some mock dependencies for visual sake if needed, e.g., to the first router

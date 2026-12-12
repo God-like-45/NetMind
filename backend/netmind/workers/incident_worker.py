@@ -29,11 +29,11 @@ os.environ.setdefault("OLLAMA_HOST", "http://localhost:11434")
 
 load_dotenv(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.env")))
 
-from netmind.agent.state import AgentStateEnum
-from netmind.agent.workflow import build_investigation_graph
-from netmind.core.config import get_kafka_settings
-from netmind.db.session import get_session_factory, init_db
-from netmind.models.incident import Incident, IncidentStatus
+from netmind.agent.state import AgentStateEnum  # noqa: E402
+from netmind.agent.workflow import build_investigation_graph  # noqa: E402
+from netmind.core.config import get_kafka_settings  # noqa: E402
+from netmind.db.session import get_session_factory, init_db  # noqa: E402
+from netmind.models.incident import Incident, IncidentStatus  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -74,9 +74,7 @@ async def process_incident_events():
             logger.info("Received event: %s", event)
 
             async with get_session_factory()() as session:
-                result = await session.execute(
-                    select(Incident).where(Incident.id == incident_id)
-                )
+                result = await session.execute(select(Incident).where(Incident.id == incident_id))
                 incident = result.scalars().first()
                 if not incident or incident.status != IncidentStatus.DETECTED:
                     continue
@@ -112,16 +110,12 @@ async def process_incident_events():
                 escalated = agent_status == AgentStateEnum.ESCALATED
 
                 # Re-read: the graph awaits network calls, so the row may have changed.
-                result = await session.execute(
-                    select(Incident).where(Incident.id == incident_id)
-                )
+                result = await session.execute(select(Incident).where(Incident.id == incident_id))
                 incident = result.scalars().first()
                 if not incident:
                     continue
 
-                incident.description = (
-                    f"AI Root Cause: {finding}\n\nRecommended Action: {action}"
-                )
+                incident.description = f"AI Root Cause: {finding}\n\nRecommended Action: {action}"
                 incident.confidence = confidence
 
                 if escalated or confidence < MIN_ACTIONABLE_CONFIDENCE:
@@ -131,7 +125,9 @@ async def process_incident_events():
                         "Investigation inconclusive - escalated for manual review.\n\n"
                         f"{incident.description}"
                     )
-                    logger.warning("Incident %s escalated (confidence=%.2f)", incident_id, confidence)
+                    logger.warning(
+                        "Incident %s escalated (confidence=%.2f)", incident_id, confidence
+                    )
                 else:
                     incident.status = IncidentStatus.CONFIRMED
                     incident.human_approval_state = "PENDING"

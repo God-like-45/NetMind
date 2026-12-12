@@ -21,7 +21,6 @@ token body or the request body, so a caller cannot assert their own privileges.
 from __future__ import annotations
 
 import hmac
-from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -56,6 +55,9 @@ async def _user_from_token(token: str, db: AsyncSession) -> User:
     """Decode a JWT and resolve it to a live user row. Raises 401 on any failure."""
     try:
         payload = jwt.decode(token, get_secret_key(), algorithms=[get_algorithm()])
+        # A refresh token is not an access token, even though both are signed by us.
+        if payload.get("type") == "refresh":
+            raise _CREDENTIALS_EXCEPTION
         email: str | None = payload.get("sub")
         if not email:
             raise _CREDENTIALS_EXCEPTION

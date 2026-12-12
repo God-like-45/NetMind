@@ -7,7 +7,6 @@ Covers the two things that must not regress:
 
 import numpy as np
 import pytest
-
 from netmind.mlops import drift as drift_module
 from netmind.workers.telemetry_worker import extract_cpu_percent, extract_samples, parse_timestamp
 
@@ -84,7 +83,7 @@ async def test_drift_reports_insufficient_data_instead_of_inventing(monkeypatch)
 @pytest.mark.asyncio
 async def test_drift_detects_shifted_distribution(monkeypatch):
     rng = np.random.default_rng(0)
-    current = rng.normal(90, 3, 400)   # clearly different mean
+    current = rng.normal(90, 3, 400)  # clearly different mean
     reference = rng.normal(25, 3, 400)
 
     async def two_calls(_session, _metric, start, end, _device_id):

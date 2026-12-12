@@ -6,12 +6,12 @@ worker), not from the latest incident and not from random numbers. Every endpoin
 requires an authenticated principal.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from netmind.api.dependencies import Principal, get_principal
 from netmind.db.session import get_db_session
@@ -173,7 +173,7 @@ async def get_device(
         "incidents": recent_incidents,
         "recent_config_changes": [],
         "config_changes_available": False,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -193,14 +193,18 @@ async def get_device_metric_series(
     so the UI can distinguish "no data" from "request failed".
     """
     device = (
-        await db.execute(
-            select(Device).where((Device.id == device_id) | (Device.name == device_id))
+        (
+            await db.execute(
+                select(Device).where((Device.id == device_id) | (Device.name == device_id))
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    since = datetime.now(UTC) - timedelta(minutes=minutes)
     result = await db.execute(
         select(TelemetrySample.timestamp, TelemetrySample.metric_value)
         .where(

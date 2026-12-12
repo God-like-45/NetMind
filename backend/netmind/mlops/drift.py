@@ -11,7 +11,7 @@ Interpretation:
   trivially small differences become "significant". The KS statistic (effect size) is
   therefore recorded alongside it, and a drift flag requires BOTH conditions.
 
-Results are written to `model_health`, which the /api/v1/models/models endpoint reads.
+Results are written to `model_health`, which the /api/v1/models endpoint reads.
 Nothing here is fabricated: if there are too few samples in either window, the result is
 `insufficient_data` and no row is written.
 """
@@ -19,8 +19,9 @@ Nothing here is fabricated: if there are too few samples in either window, the r
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from scipy.stats import ks_2samp
 from sqlalchemy import select
@@ -85,19 +86,20 @@ async def compute_drift(
     OLDER than the current window - a 1h/24h split would return `insufficient_data` until
     a day of telemetry existed.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     current_start = now - timedelta(hours=current_hours)
     reference_start = current_start - timedelta(hours=reference_hours)
 
     current = await _values_in_window(session, metric, current_start, now, device_id)
-    reference = await _values_in_window(
-        session, metric, reference_start, current_start, device_id
-    )
+    reference = await _values_in_window(session, metric, reference_start, current_start, device_id)
 
     base: dict[str, Any] = {
         "metric": metric,
         "device_id": device_id,
-        "reference_window": {"start": reference_start.isoformat(), "end": current_start.isoformat()},
+        "reference_window": {
+            "start": reference_start.isoformat(),
+            "end": current_start.isoformat(),
+        },
         "current_window": {"start": current_start.isoformat(), "end": now.isoformat()},
         "reference_samples": len(reference),
         "current_samples": len(current),
@@ -131,9 +133,7 @@ async def compute_drift(
     return base
 
 
-async def record_health(
-    session: AsyncSession, drift: dict[str, Any]
-) -> ModelHealth | None:
+async def record_health(session: AsyncSession, drift: dict[str, Any]) -> ModelHealth | None:
     """Persist a drift result as a model_health row. Returns None for insufficient data."""
     if drift.get("status") == "insufficient_data":
         return None
@@ -144,7 +144,7 @@ async def record_health(
     record = ModelHealth(
         model_name=MODEL_NAME,
         model_version=MODEL_VERSION,
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
         drift_metric=drift["metric"],
         ks_h0=(
             "H0: the distribution of "

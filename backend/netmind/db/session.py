@@ -114,7 +114,7 @@ async def init_db() -> None:
 
     Must be called during FastAPI startup event.
     """
-    global _engine, _session_factory  # noqa: PLW0603
+    global _engine, _session_factory
 
     _engine = create_engine_from_settings()
     _session_factory = async_sessionmaker(
@@ -134,7 +134,7 @@ async def close_db() -> None:
 
     Called during FastAPI shutdown event.
     """
-    global _engine, _session_factory  # noqa: PLW0603
+    global _engine, _session_factory
 
     if _engine is not None:
         await _engine.dispose()

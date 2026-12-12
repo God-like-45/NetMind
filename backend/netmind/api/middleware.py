@@ -93,7 +93,7 @@ class ProductionEngineeringMiddleware(BaseHTTPMiddleware):
                 await redis.expire(key, self._window_seconds)
             allowed = count <= self._max_requests
             return allowed, max(self._max_requests - count, 0)
-        except Exception as exc:  # noqa: BLE001 - availability control, fail open
+        except Exception as exc:
             logger.error("Rate limit check failed, failing open: %s", exc)
             return True, -1
 

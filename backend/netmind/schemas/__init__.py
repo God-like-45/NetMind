@@ -2,4 +2,4 @@
 
 from netmind.schemas.health import DependencyHealth, HealthResponse, ServiceStatus
 
-__all__ = ["HealthResponse", "DependencyHealth", "ServiceStatus"]
+__all__ = ["DependencyHealth", "HealthResponse", "ServiceStatus"]

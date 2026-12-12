@@ -39,9 +39,8 @@ export default function ModelHealthPage() {
   useEffect(() => {
     async function fetchModels() {
       try {
-        // Correct path is /api/v1/models/models (router prefix + route). The previous
-        // relative '/api/v1/models' hit the Next server, not the backend.
-        const data = await apiFetch<ModelDetails[]>('/api/v1/models/models');
+        // The backend mounts the models router at /api/v1, and its route is /models.
+        const data = await apiFetch<ModelDetails[]>('/api/v1/models');
         setModels(data);
         if (data.length > 0) {
           setSelectedModel(data[0]);

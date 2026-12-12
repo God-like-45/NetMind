@@ -8,17 +8,13 @@ Create Date: 2026-10-01 16:40:48.824168
 
 from __future__ import annotations
 
-from typing import Sequence, Union
-
-from alembic import op
-import sqlalchemy as sa
-
+from collections.abc import Sequence
 
 # revision identifiers, used by Alembic.
 revision: str = "0971bfc6ff15"
-down_revision: Union[str, None] = "8c6c8763bec5"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "8c6c8763bec5"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

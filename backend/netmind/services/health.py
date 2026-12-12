@@ -15,7 +15,7 @@ Design:
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -126,7 +126,7 @@ async def get_health(session: AsyncSession) -> HealthResponse:
         status=overall,
         version=__version__,
         environment=settings.app_env,
-        timestamp=datetime.now(tz=timezone.utc),
+        timestamp=datetime.now(tz=UTC),
         uptime_seconds=round(uptime, 1),
         dependencies=dependencies,
     )

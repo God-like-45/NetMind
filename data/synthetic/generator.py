@@ -24,10 +24,20 @@ def generate_telemetry(device):
     memory = random.uniform(30.0, 70.0)
     temperature = random.uniform(35.0, 50.0)
     
-    # 5% chance to create an "anomaly" (spike)
+    latency = random.uniform(8.0, 12.0)
+    packet_loss = random.uniform(0.0, 0.02)
+
+    # 5% chance to inject one fault family. The detector model was trained on these
+    # three shapes, so the producer must be able to emit all of them.
     if random.random() < 0.05:
-        cpu = random.uniform(85.0, 99.0)
-        print(f"Anomaly injected for {device['id']}")
+        fault = random.choice(["cpu", "latency", "loss"])
+        if fault == "cpu":
+            cpu = random.uniform(85.0, 99.0)
+        elif fault == "latency":
+            latency = random.uniform(100.0, 115.0)
+        else:
+            packet_loss = random.uniform(4.0, 6.0)
+        print(f"Anomaly injected for {device['id']}: {fault}")
 
     return {
         "device_id": device["id"],
@@ -36,6 +46,8 @@ def generate_telemetry(device):
             "cpu_usage_percent": round(cpu, 2),
             "memory_usage_percent": round(memory, 2),
             "temperature_celsius": round(temperature, 2),
+            "latency_ms": round(latency, 2),
+            "packet_loss_percent": round(packet_loss, 3),
             "active_connections": random.randint(100, 5000)
         }
     }

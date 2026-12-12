@@ -16,26 +16,27 @@ The previous version set `is_evidence_valid = True` on error, which bypassed the
 gate and produced a recommendation with no validation at all.
 """
 
-from langgraph.graph import StateGraph, START, END
-from langchain_ollama import ChatOllama
-from langchain_core.prompts import ChatPromptTemplate
 import json
 import os
 
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_ollama import ChatOllama
+from langgraph.graph import END, START, StateGraph
+
 from netmind.agent.state import (
-    WorkflowState,
     AgentStateEnum,
-    PlanOutput,
     EvidenceValidation,
+    PlanOutput,
     RecommendationOutput,
+    WorkflowState,
 )
 from netmind.agent.tools import (
-    get_device_telemetry,
     get_anomaly_history,
+    get_configuration_changes,
+    get_dependencies,
+    get_device_telemetry,
     get_failure_risk,
     get_topology,
-    get_dependencies,
-    get_configuration_changes,
     search_incidents,
     search_runbooks,
 )
@@ -92,7 +93,7 @@ def planner_node(state: WorkflowState) -> WorkflowState:
             {"incident_id": state.get("incident_id"), "entity_id": state.get("entity_id")}
         )
         state["plan"] = res.steps
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _audit(state, "planner_fallback", error=str(exc))
         state["plan"] = ["1. Telemetry", "2. Topology", "3. Knowledge Base"]
     return state
@@ -131,7 +132,7 @@ def re_planner_node(state: WorkflowState) -> WorkflowState:
             }
         )
         state["plan"] = res.steps
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _audit(state, "re_planner_fallback", error=str(exc))
         state["plan"] = ["1. Deeper Telemetry", "2. Alternative Knowledge Search"]
     return state
@@ -243,7 +244,7 @@ def validate_evidence_node(state: WorkflowState) -> WorkflowState:
         res = chain.invoke({"evidence": "\n".join(state.get("evidence", []))})
         state["is_evidence_valid"] = res.is_valid
         state["validation_feedback"] = res.reason
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         # FAIL CLOSED: an unavailable validator must never authorise a recommendation.
         _audit(state, "validator_fallback", error=str(exc))
         state["is_evidence_valid"] = False
@@ -273,7 +274,7 @@ def recommendation_node(state: WorkflowState) -> WorkflowState:
     try:
         res = chain.invoke({"evidence": "\n".join(state.get("evidence", []))})
         state["recommendation"] = res.model_dump()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _audit(state, "recommendation_fallback", error=str(exc))
         state["recommendation"] = {
             "finding": "Unable to generate a recommendation: language model unavailable.",
@@ -290,7 +291,10 @@ def escalate_node(state: WorkflowState) -> WorkflowState:
     state["status"] = AgentStateEnum.ESCALATED
     _audit(state, "escalate_to_L2")
     state["recommendation"] = {
-        "finding": "Automated investigation exhausted without conclusive evidence. Escalating to L2 support.",
+        "finding": (
+            "Automated investigation exhausted without conclusive evidence. "
+            "Escalating to L2 support."
+        ),
         "confidence": 0.0,
         "recommended_action": "Manual review required by Tier 2 Network Engineer.",
         "risk": "UNKNOWN",

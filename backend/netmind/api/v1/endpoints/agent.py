@@ -51,7 +51,9 @@ async def run_investigation(
 
     authorization = request.headers.get("Authorization", "")
     user_token = (
-        authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else None
+        authorization.removeprefix("Bearer ").strip()
+        if authorization.startswith("Bearer ")
+        else None
     )
 
     initial_state = {
@@ -79,7 +81,7 @@ async def run_investigation(
         # ainvoke, not invoke: `invoke` blocked the event loop for the whole run, so a
         # slow LLM call stalled every other request on this worker.
         result = await graph.ainvoke(initial_state)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("Investigation failed for incident %s", req.incident_id)
         raise HTTPException(status_code=500, detail="Investigation failed") from exc
 

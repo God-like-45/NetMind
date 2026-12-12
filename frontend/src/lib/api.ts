@@ -2,16 +2,18 @@
  * API client utilities.
  *
  * Single source of truth for the backend origin and for attaching the bearer token.
- * Previously the base URL was duplicated across five files with two different defaults
- * (8000 and 8001), and the published backend port is 8001, so parts of the UI silently
- * talked to nothing.
+ *
+ * Token handling:
+ * - The access token lives in memory only. A page reload loses it, and the first request
+ *   silently refreshes it from the HttpOnly cookie.
+ * - The refresh token is an HttpOnly cookie, so page scripts cannot read it.
+ * - On a 401 the client refreshes once and retries the request. If the refresh fails, the
+ *   user goes to /login.
  */
 
 export const API_BASE = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8001'
 ).replace(/\/$/, '')
-
-export const TOKEN_STORAGE_KEY = 'netmind_token'
 
 export interface ApiError {
   error_code?: string
@@ -36,22 +38,20 @@ export interface HealthResponse {
   dependencies: HealthDependency[]
 }
 
-/** Read the JWT from storage. Safe on the server (returns null). */
+let accessToken: string | null = null
+let refreshInFlight: Promise<boolean> | null = null
+
+/** Read the in-memory access token. */
 export function getToken(): string | null {
-  if (typeof window === 'undefined') return null
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY)
+  return accessToken
 }
 
-export function setToken(token: string): void {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, token)
-  }
+export function setToken(token: string | null): void {
+  accessToken = token
 }
 
 export function clearToken(): void {
-  if (typeof window !== 'undefined') {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY)
-  }
+  accessToken = null
 }
 
 /** Headers for any authenticated call. */
@@ -60,8 +60,7 @@ export function authHeaders(extra?: HeadersInit): HeadersInit {
     'Content-Type': 'application/json',
     ...(extra as Record<string, string> | undefined),
   }
-  const token = getToken()
-  if (token) headers['Authorization'] = `Bearer ${token}`
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`
   return headers
 }
 
@@ -82,16 +81,54 @@ async function parseError(response: Response): Promise<ApiError> {
   }
 }
 
+/**
+ * Exchange the HttpOnly refresh cookie for a new access token.
+ *
+ * Concurrent callers share one request, so a page with several panels does not fire a
+ * refresh per panel.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+      if (!response.ok) return false
+      const data = (await response.json()) as { access_token: string }
+      accessToken = data.access_token
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+
+  return refreshInFlight
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: authHeaders(options.headers),
-  })
+  if (!accessToken) await refreshSession()
+
+  const send = () =>
+    fetch(`${API_BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: authHeaders(options.headers),
+    })
+
+  let response = await send()
+
+  if (response.status === 401) {
+    const renewed = await refreshSession()
+    if (renewed) response = await send()
+  }
 
   if (!response.ok) {
     const error = await parseError(response)
-    // A missing or expired token should send the user to sign in rather than leave a
-    // half-rendered page. Read endpoints now require authentication.
     if (
       response.status === 401 &&
       typeof window !== 'undefined' &&
@@ -118,11 +155,21 @@ export const api = {
       form.append('password', password)
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: form,
       })
       if (!response.ok) throw await parseError(response)
-      return response.json() as Promise<{ access_token: string; token_type: string }>
+      const data = (await response.json()) as { access_token: string; token_type: string }
+      accessToken = data.access_token
+      return data
+    },
+    logout: async () => {
+      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+      accessToken = null
     },
   },
   incidents: {

@@ -19,8 +19,8 @@ from netmind.core.config import get_settings
 
 
 def _add_service_name(
-    logger: logging.Logger,  # noqa: ARG001
-    method_name: str,  # noqa: ARG001
+    logger: logging.Logger,
+    method_name: str,
     event_dict: EventDict,
 ) -> EventDict:
     """Inject static service name into every log record."""

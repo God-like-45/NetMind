@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 import httpx
 
@@ -41,20 +41,21 @@ def _internal_key() -> str | None:
         from netmind.core.security import get_internal_api_key
 
         return get_internal_api_key()
-    except Exception:  # noqa: BLE001 - tools must work in isolation for tests
+    except Exception:
         return os.environ.get("INTERNAL_API_KEY")
+
 
 # Roles permitted to read operational telemetry.
 _OPERATOR_ROLES = {"engineer", "admin", "network engineer", "ml engineer", "operator"}
 
 
-def _check_permission(current_user_roles: List[str] | None) -> None:
+def _check_permission(current_user_roles: list[str] | None) -> None:
     roles = {str(r).lower() for r in (current_user_roles or [])}
     if not (roles & _OPERATOR_ROLES):
         raise PermissionError("Access denied: operator privileges required")
 
 
-def _headers(token: str | None) -> Dict[str, str]:
+def _headers(token: str | None) -> dict[str, str]:
     headers = {"Content-Type": "application/json"}
     internal = _internal_key()
     if internal:
@@ -64,7 +65,7 @@ def _headers(token: str | None) -> Dict[str, str]:
     return headers
 
 
-def _unavailable(source: str, error: str) -> Dict[str, Any]:
+def _unavailable(source: str, error: str) -> dict[str, Any]:
     return {"data_available": False, "source": source, "error": error, "timestamp": time.time()}
 
 
@@ -72,10 +73,10 @@ def _get(
     path: str,
     *,
     source: str,
-    roles: List[str] | None,
+    roles: list[str] | None,
     token: str | None = None,
-    params: Dict[str, Any] | None = None,
-) -> Dict[str, Any]:
+    params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     _check_permission(roles)
     try:
         response = httpx.get(
@@ -88,7 +89,7 @@ def _get(
             return _unavailable(source, f"not authorised (HTTP {response.status_code})")
         response.raise_for_status()
         return {"data_available": True, "source": source, "data": response.json()}
-    except Exception as exc:  # noqa: BLE001 - tool boundary converts failures to data
+    except Exception as exc:
         logger.warning("Tool %s failed: %s", source, exc)
         return _unavailable(source, str(exc))
 
@@ -97,10 +98,10 @@ def _post(
     path: str,
     *,
     source: str,
-    roles: List[str] | None,
-    payload: Dict[str, Any],
+    roles: list[str] | None,
+    payload: dict[str, Any],
     token: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     _check_permission(roles)
     try:
         response = httpx.post(
@@ -110,7 +111,7 @@ def _post(
             return _unavailable(source, f"not authorised (HTTP {response.status_code})")
         response.raise_for_status()
         return {"data_available": True, "source": source, "data": response.json()}
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("Tool %s failed: %s", source, exc)
         return _unavailable(source, str(exc))
 
@@ -119,8 +120,8 @@ def _post(
 
 
 def get_device_telemetry(
-    entity_id: str, current_user_roles: List[str], token: str | None = None
-) -> Dict[str, Any]:
+    entity_id: str, current_user_roles: list[str], token: str | None = None
+) -> dict[str, Any]:
     """
     Latest observed metric snapshot for a device.
 
@@ -137,8 +138,8 @@ def get_device_telemetry(
 
 
 def get_anomaly_history(
-    entity_id: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> Dict[str, Any]:
+    entity_id: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> dict[str, Any]:
     """Recent incidents for this entity (the platform's anomaly record)."""
     result = _get(
         "/api/v1/incidents",
@@ -174,10 +175,10 @@ def get_anomaly_history(
 
 def get_failure_risk(
     entity_id: str,
-    current_user_roles: List[str] | None = None,
-    features: Dict[str, float] | None = None,
+    current_user_roles: list[str] | None = None,
+    features: dict[str, float] | None = None,
     token: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Model-backed failure probability.
 
@@ -185,9 +186,7 @@ def get_failure_risk(
     rather than returning a plausible-looking constant.
     """
     if not features:
-        return _unavailable(
-            "failure_risk", "no feature vector available for this entity"
-        )
+        return _unavailable("failure_risk", "no feature vector available for this entity")
     return _post(
         "/api/v1/predictions/failure-risk",
         source="failure_risk",
@@ -201,12 +200,10 @@ def get_failure_risk(
 
 
 def get_topology(
-    entity_id: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> Dict[str, Any]:
+    entity_id: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> dict[str, Any]:
     """Neighbouring nodes for this entity from the topology graph."""
-    result = _get(
-        "/api/v1/topology", source="topology", roles=current_user_roles, token=token
-    )
+    result = _get("/api/v1/topology", source="topology", roles=current_user_roles, token=token)
     if not result["data_available"]:
         return result
 
@@ -234,17 +231,15 @@ def get_topology(
 
 
 def get_dependencies(
-    entity_id: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> Dict[str, Any]:
+    entity_id: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> dict[str, Any]:
     """
     Services registered in the topology catalogue.
 
     The schema has no device→service edge, so this reports *known* services and states
     plainly that the association is not modelled. It does not invent affected services.
     """
-    result = _get(
-        "/api/v1/topology", source="dependencies", roles=current_user_roles, token=token
-    )
+    result = _get("/api/v1/topology", source="dependencies", roles=current_user_roles, token=token)
     if not result["data_available"]:
         return result
 
@@ -262,8 +257,8 @@ def get_dependencies(
 
 
 def get_configuration_changes(
-    entity_id: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> Dict[str, Any]:
+    entity_id: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> dict[str, Any]:
     """Configuration change history. Not collected by this deployment."""
     _check_permission(current_user_roles)
     return _unavailable(
@@ -275,8 +270,8 @@ def get_configuration_changes(
 
 
 def search_incidents(
-    query: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> List[Dict[str, Any]]:
+    query: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> list[dict[str, Any]]:
     """Keyword match over the incident archive."""
     result = _get(
         "/api/v1/incidents",
@@ -305,8 +300,8 @@ def search_incidents(
 
 
 def search_runbooks(
-    query: str, current_user_roles: List[str] | None = None, token: str | None = None
-) -> List[Dict[str, Any]]:
+    query: str, current_user_roles: list[str] | None = None, token: str | None = None
+) -> list[dict[str, Any]]:
     """
     Answer a runbook question through the RAG service.
 
@@ -344,6 +339,6 @@ def search_runbooks(
                 "data_available": True,
             }
         ] + [{"source": "rag_citation", "content": c, "data_available": True} for c in citations]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("RAG tool failed: %s", exc)
         return [{"source": "rag", "content": f"Retrieval failed: {exc}", "data_available": False}]

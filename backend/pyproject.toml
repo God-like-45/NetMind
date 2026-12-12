@@ -126,7 +126,9 @@ select = [
     "C4",   # flake8-comprehensions
     "UP",   # pyupgrade
     "N",    # pep8-naming
-    "ANN",  # flake8-annotations
+    # flake8-annotations is not enabled: FastAPI handlers declare their types through
+    # `response_model` and `Depends`, so ANN201/ANN001 fire on every endpoint without
+    # catching a real defect. Service and worker code is annotated by hand.
     "S",    # flake8-bandit
     "T20",  # flake8-print
     "RUF",  # ruff-specific
@@ -140,6 +142,8 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ANN", "S", "T20"]
+# Operator scripts print progress and download dataset files from fixed URLs.
+"scripts/*" = ["T20", "S310"]
 "netmind/db/migrations/*" = ["ANN", "N999"]
 
 # ─── Mypy ────────────────────────────────────────────────────────────────────

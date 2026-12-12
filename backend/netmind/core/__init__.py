@@ -28,7 +28,7 @@ from netmind.core.exceptions import (
 )
 from netmind.core.logging import configure_logging, get_logger
 
-__all__ = [
+__all__ = [  # noqa: RUF022 - grouped by area, not alphabetical
     # Config
     "Settings",
     "get_settings",

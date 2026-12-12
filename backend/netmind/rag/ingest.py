@@ -1,13 +1,13 @@
 import logging
-from typing import List, Dict, Any
+import uuid
+from typing import Any
 
 from qdrant_client import QdrantClient
-from qdrant_client.http.models import Distance, VectorParams, PointStruct
+from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sentence_transformers import SentenceTransformer
 from starlette.concurrency import run_in_threadpool
-import uuid
 
-from netmind.rag.config import QDRANT_HOST, QDRANT_PORT, COLLECTION_NAME, EMBEDDING_MODEL
+from netmind.rag.config import COLLECTION_NAME, EMBEDDING_MODEL, QDRANT_HOST, QDRANT_PORT
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class KnowledgeIngestor:
                 vectors_config=VectorParams(size=384, distance=Distance.COSINE),
             )
 
-    def chunk_text(self, text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
+    def chunk_text(self, text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
         """
         Character-window chunking with overlap.
 
@@ -38,7 +38,7 @@ class KnowledgeIngestor:
         overlap = max(0, min(overlap, chunk_size - 1))
         step = chunk_size - overlap
 
-        chunks: List[str] = []
+        chunks: list[str] = []
         start = 0
         while start < len(text):
             chunk = text[start : start + chunk_size]
@@ -47,9 +47,7 @@ class KnowledgeIngestor:
             start += step
         return chunks
 
-    def ingest_document(
-        self, text: str, metadata: Dict[str, Any], allowed_roles: List[str]
-    ) -> int:
+    def ingest_document(self, text: str, metadata: dict[str, Any], allowed_roles: list[str]) -> int:
         """
         Ingest a document with security rules (allowed_roles).
 
@@ -73,7 +71,7 @@ class KnowledgeIngestor:
                     "chunk_index": i,
                 },
             )
-            for i, (chunk, vector) in enumerate(zip(chunks, vectors))
+            for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
         ]
 
         self.qdrant.upsert(collection_name=COLLECTION_NAME, points=points)
@@ -84,9 +82,7 @@ class KnowledgeIngestor:
         return len(points)
 
     async def ingest_document_async(
-        self, text: str, metadata: Dict[str, Any], allowed_roles: List[str]
+        self, text: str, metadata: dict[str, Any], allowed_roles: list[str]
     ) -> int:
         """Async wrapper: keeps the event loop free while embedding runs."""
-        return await run_in_threadpool(
-            self.ingest_document, text, metadata, allowed_roles
-        )
+        return await run_in_threadpool(self.ingest_document, text, metadata, allowed_roles)

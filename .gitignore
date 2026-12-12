@@ -63,6 +63,7 @@ secrets/
 # ─── MLflow ──────────────────────────────────────────────────────────────────
 mlruns/
 mlartifacts/
+mlflow.db
 
 # ─── IDE ─────────────────────────────────────────────────────────────────────
 .vscode/settings.json
@@ -75,6 +76,7 @@ Thumbs.db
 # ─── Data / Models ───────────────────────────────────────────────────────────
 data/raw/
 data/processed/
+backend/data/cisco-ie/
 models/
 *.pkl
 *.joblib
@@ -84,6 +86,10 @@ models/
 # ─── Test artifacts ──────────────────────────────────────────────────────────
 test-results/
 coverage.xml
+
+# ─── Local-only material (interview prep, notes, learning state) ─────────────
+.local/
+.rederive/
 
 # ─── Nested repo backup ──────────────────────────────────────────────────────
 # frontend is tracked as plain files; its old nested .git dir is kept locally only

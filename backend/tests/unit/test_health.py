@@ -17,7 +17,6 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
-
 from netmind.schemas.health import HealthResponse, ServiceStatus
 
 
@@ -52,9 +51,7 @@ class TestHealthEndpoints:
             status=ServiceStatus.OK,
             version="0.1.0",
             environment="development",
-            timestamp=__import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ),
+            timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             uptime_seconds=1.0,
             dependencies=[
                 DependencyHealth(name="postgres", status=ServiceStatus.OK, latency_ms=1.0),
@@ -83,9 +80,7 @@ class TestHealthEndpoints:
             status=ServiceStatus.OK,
             version="0.1.0",
             environment="development",
-            timestamp=__import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ),
+            timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             uptime_seconds=5.0,
             dependencies=[
                 DependencyHealth(name="postgres", status=ServiceStatus.OK, latency_ms=1.0),
@@ -103,15 +98,12 @@ class TestHealthEndpoints:
 
     def test_health_response_has_request_id_header(self, client: TestClient) -> None:
         """Every response must include X-Request-ID header."""
-        from netmind.schemas.health import DependencyHealth
 
         mock_response = HealthResponse(
             status=ServiceStatus.OK,
             version="0.1.0",
             environment="development",
-            timestamp=__import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ),
+            timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             uptime_seconds=1.0,
             dependencies=[],
         )
@@ -133,9 +125,7 @@ class TestHealthEndpoints:
             status=ServiceStatus.DEGRADED,
             version="0.1.0",
             environment="development",
-            timestamp=__import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ),
+            timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             uptime_seconds=10.0,
             dependencies=[
                 DependencyHealth(name="postgres", status=ServiceStatus.OK, latency_ms=1.0),

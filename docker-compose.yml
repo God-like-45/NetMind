@@ -189,6 +189,7 @@ services:
       # Application
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      API_PORT: 8001
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
 
       # Ollama (Phase 6 - connection will fail gracefully until that phase)
@@ -202,9 +203,9 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: 6333
     ports:
-      - "127.0.0.1:8001:8000"
+      - "127.0.0.1:8001:8001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -246,7 +247,8 @@ services:
       - "127.0.0.1:11434:11434"
     environment:
       OLLAMA_HOST: "0.0.0.0:11434"
-    gpus: all
+    # CPU by default so the stack starts on any machine. On a GPU host, add:
+    #   gpus: all
 
 
   # ─── Qdrant (Phase 6) ───────────────────────────────────────────────────
@@ -260,6 +262,23 @@ services:
       - ./data/qdrant:/qdrant/storage
     ports:
       - "127.0.0.1:6334:6333"
+
+  # ─── Frontend ───────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}
+    container_name: netmind-frontend
+    restart: unless-stopped
+    networks:
+      - netmind
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
 
   # ─── Prometheus (Phase 9+) ──────────────────────────────────────────────
   # prometheus:

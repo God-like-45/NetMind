@@ -3,6 +3,8 @@
 # Run 'make help' to see all available commands.
 
 .PHONY: help setup dev-up dev-down dev-restart dev-logs \
+        demo demo-stop seed-topology prune-telemetry \
+        	import-cisco eda-cisco train-cisco eval-cisco bench-cisco \
         backend-install backend-test backend-lint backend-typecheck \
         frontend-install frontend-dev frontend-build \
         db-migrate db-rollback db-shell \
@@ -60,6 +62,58 @@ dev-status: ## Show service health status
 dev-rebuild: ## Rebuild backend image and restart
 	docker compose up -d --build backend
 
+# ─── Demo ────────────────────────────────────────────────────────────────────
+demo: ## Start the whole stack, seed data, workers and the telemetry generator
+	docker compose up -d
+	@echo "$(YELLOW)Waiting for the API on http://localhost:8001/health ...$(RESET)"
+	@until curl -fsS http://localhost:8001/health >/dev/null 2>&1; do sleep 2; done
+	cd backend && python scripts/seed_users.py
+	cd backend && python scripts/seed_topology.py
+	cd backend && python scripts/seed_knowledge.py
+	@mkdir -p .local/logs
+	cd backend && nohup env MLFLOW_TRACKING_URI=$${MLFLOW_TRACKING_URI:-http://localhost:5000} \
+		python -m netmind.workers.telemetry_worker > ../.local/logs/telemetry_worker.log 2>&1 &
+	cd backend && nohup python -m netmind.workers.incident_worker > ../.local/logs/incident_worker.log 2>&1 &
+	nohup python data/synthetic/generator.py > .local/logs/generator.log 2>&1 &
+	@echo "$(GREEN)UI: http://localhost:3000   API docs: http://localhost:8001/docs$(RESET)"
+	@echo "Logs: .local/logs/   Stop workers: make demo-stop"
+
+demo-stop: ## Stop the workers and generator started by 'make demo'
+	-pkill -f "netmind.workers.telemetry_worker" || true
+	-pkill -f "netmind.workers.incident_worker" || true
+	-pkill -f "data/synthetic/generator.py" || true
+	@echo "$(GREEN)Workers and generator stopped. Containers are still up.$(RESET)"
+
+seed-topology: ## Seed regions, devices, interfaces and links
+	cd backend && python scripts/seed_topology.py
+
+prune-telemetry: ## Delete telemetry samples older than 7 days (RETENTION_DAYS=14 to change)
+	cd backend && python scripts/prune_telemetry.py --days $${RETENTION_DAYS:-7}
+
+import-cisco: ## Import Cisco IE telemetry (DATASET=portflap, LIMIT=5000, TO=kafka|db|none)
+	cd backend && python scripts/import_cisco_ie.py --dataset $${DATASET:-portflap} --limit $${LIMIT:-5000} --to $${TO:-kafka}
+
+eda-cisco: ## Write docs/cisco_eda.md with tables and plots (LIMIT=1000000 rows per file)
+	cd backend && python scripts/eda_cisco_ie.py --limit $${LIMIT:-1000000}
+
+train-cisco: ## Train a detector on the Cisco baseline capture
+	cd backend && python scripts/train_cisco_model.py
+
+eval-cisco: ## Test the saved detector on BGP and port-flap labels (LIMIT=2000000 rows per file)
+	cd backend && python scripts/evaluate_cisco_ie.py --limit $${LIMIT:-2000000}
+
+bench-cisco: ## Train, validate and test with a 60/20/20 split, then print overall scores
+	cd backend && python scripts/benchmark_cisco.py --limit $${LIMIT:-2000000}
+
+bench-scaling: ## Measure API, RAG, parse and scoring numbers on this machine
+	cd backend && python scripts/bench_scaling.py --requests $${REQUESTS:-300}
+
+e2e-test: ## Kafka + worker + Postgres: events/sec and fault-to-alert latency (MESSAGES=1000)
+	cd backend && python scripts/e2e_load.py --messages $${MESSAGES:-1000}
+
+load-kafka: ## Push a load through Kafka and report events/sec (MESSAGES=500000)
+	cd backend && python scripts/load_kafka.py --messages $${MESSAGES:-500000} --producers $${PRODUCERS:-6}
+
 # ─── Backend ─────────────────────────────────────────────────────────────────
 backend-install: ## Install backend Python dependencies
 	cd backend && pip install -e ".[dev]"
@@ -82,7 +136,8 @@ backend-typecheck: ## Run mypy type checking on backend
 	cd backend && mypy netmind/
 
 backend-dev: ## Run backend locally (requires .env with local settings)
-	cd backend && uvicorn netmind.main:app --reload --host 0.0.0.0 --port 8000
+	cd backend && MLFLOW_TRACKING_URI=$${MLFLOW_TRACKING_URI:-http://localhost:5000} \
+		uvicorn netmind.main:app --reload --host 0.0.0.0 --port 8001
 
 # ─── Database ────────────────────────────────────────────────────────────────
 db-migrate: ## Run pending Alembic migrations

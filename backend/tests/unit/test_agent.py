@@ -9,9 +9,10 @@ nothing. They now cover the behaviours that matter:
 - the validator fails CLOSED when the LLM is unavailable
 """
 
-import pytest
+from unittest.mock import MagicMock
 
-from netmind.agent.tools import get_device_telemetry, get_failure_risk, _check_permission
+import pytest
+from netmind.agent.tools import _check_permission, get_device_telemetry, get_failure_risk
 
 
 class _FakeResponse:
@@ -90,8 +91,12 @@ def test_retry_budget_routes_to_escalation():
     assert route_after_validation({"is_evidence_valid": True, "iteration_count": 5}) == "recommend"
 
     # Invalid with budget remaining -> re-plan.
-    assert route_after_validation({"is_evidence_valid": False, "iteration_count": 0}) == "re_planner"
-    assert route_after_validation({"is_evidence_valid": False, "iteration_count": 1}) == "re_planner"
+    assert (
+        route_after_validation({"is_evidence_valid": False, "iteration_count": 0}) == "re_planner"
+    )
+    assert (
+        route_after_validation({"is_evidence_valid": False, "iteration_count": 1}) == "re_planner"
+    )
 
     # Invalid with the budget spent -> escalate. This is the loop bound.
     assert route_after_validation({"is_evidence_valid": False, "iteration_count": 2}) == "escalate"
@@ -108,7 +113,11 @@ def test_validation_skips_llm_when_nothing_available(monkeypatch):
         called["n"] += 1
         raise AssertionError("LLM should not be consulted without evidence")
 
-    monkeypatch.setattr(workflow.llm, "with_structured_output", fail_if_called)
+    # ChatOllama is a Pydantic model, so the method cannot be set on the instance.
+    # Replace the module-level LLM object instead.
+    fake_llm = MagicMock()
+    fake_llm.with_structured_output.side_effect = fail_if_called
+    monkeypatch.setattr(workflow, "llm", fake_llm)
 
     state = {
         "evidence": [],

@@ -1,7 +1,7 @@
-import time
 import json
 import logging
-from typing import Any, Dict
+import time
+from typing import Any
 
 # In a production environment, this would write to a specialized append-only datastore
 # such as an isolated Kafka topic or a WORM (Write Once Read Many) storage system.
@@ -13,6 +13,7 @@ audit_logger.addHandler(handler)
 # Remove default handlers
 audit_logger.propagate = False
 
+
 class AuditAction:
     LOGIN = "LOGIN"
     INCIDENT_ACCESS = "INCIDENT_ACCESS"
@@ -22,9 +23,12 @@ class AuditAction:
     RECOMMENDATION_APPROVAL = "RECOMMENDATION_APPROVAL"
     CONFIG_CHANGE = "CONFIG_CHANGE"
 
+
 class AuditLog:
     @staticmethod
-    def record(user: str, action: str, resource: str, details: Dict[str, Any], status: str = "SUCCESS"):
+    def record(
+        user: str, action: str, resource: str, details: dict[str, Any], status: str = "SUCCESS"
+    ):
         """
         Record an immutable audit log entry.
         """
@@ -34,7 +38,7 @@ class AuditLog:
             "action": action,
             "resource": resource,
             "status": status,
-            "details": details
+            "details": details,
         }
         # In a real scenario, sign the record cryptographically to guarantee immutability
         audit_logger.info(json.dumps(record))

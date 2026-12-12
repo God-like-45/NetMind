@@ -235,7 +235,8 @@ Key principles:
 ## Production Architecture (Future - Phase 10)
 
 This section documents the intended production deployment.
-**None of this is currently deployed.**
+**None of this is currently deployed.** The measurements below come from the local
+Docker stack, not from these production components.
 
 ### Compute
 
@@ -246,17 +247,42 @@ This section documents the intended production deployment.
 - Redis: managed service (Elasticache / Memorystore)
 - Ollama: separate GPU node pool for LLM inference
 
-### Scaling Targets (assumptions, not measured results)
+### Scaling targets
 
-| Component | Target | Basis |
-|---|---|---|
-| Telemetry ingestion | 50,000 events/sec | Assumption based on typical medium carrier NOC |
-| API latency (p99) | < 200ms | Target, not measured |
-| Anomaly detection latency | < 30 seconds from event | Target |
-| RAG retrieval | < 2 seconds | Target |
-| Agent investigation | < 60 seconds | Target |
+Measured on one laptop (Windows, local Docker stack) on 2026-12-12, with
+`python scripts/bench_scaling.py`. These are single-process numbers. They do not show
+what a cluster does.
 
-All targets above are **design targets**, not measured results.
+| Component | Target | Measured | Status |
+|---|---|---|---|
+| Telemetry ingestion | 50,000 events/sec | Kafka broker alone: 64,903 events/sec produced, 425,585 consumed. End to end through the worker: 73 events/sec (257 sample rows/sec) on one worker, one partition, 50 devices | measured; the worker and its Postgres writes are the bottleneck by about 700 times |
+| API latency (p99) | < 200 ms | 9.6 ms on `GET /health`, 300 requests | measured on one endpoint without a database query |
+| Detection latency | < 30 s from event | 122 ms from send to incident row through Kafka, the worker and Postgres; 9 s median from fault start to alert on the Cisco captures | measured through the live pipeline (fallback rule) and offline |
+| RAG retrieval | < 2 s | 2.6 ms p99 for a vector search, embedding time excluded | measured on a 4-point collection; a real index is slower |
+| Agent investigation | < 60 s | not measured | target only: needs LLM, tools and DB together |
+
+Read the measured rows with care:
+
+- `/health` answers without touching the database, so 9.6 ms is a floor, not the p99 of
+a real read.
+- The Kafka numbers use six concurrent producers and one consumer on the same laptop.
+The broker clears 50,000 events/sec. The worker does not: it reaches 73 events/sec
+because every message costs a commit, a history select and, on a fault, an insert.
+- The worker ran with the threshold fallback, because MLflow was not running. The model
+path is faster per message but was not exercised here.
+- Fault-to-alert was measured with two high-CPU messages and the 2-reading confirmation.
+- The Qdrant collection holds 4 points. Search latency grows with index size.
+- Detection delay comes from the labelled captures, not from a streaming test.
+
+Reproduce:
+
+```bash
+cd backend
+python scripts/bench_scaling.py --requests 300
+python scripts/load_kafka.py --messages 500000 --producers 6
+# with Kafka, Postgres and the worker running:
+python scripts/e2e_load.py --messages 1000
+```
 
 ### Disaster Recovery
 

@@ -63,7 +63,7 @@ async def publish_event(topic: str, key: str, value: dict) -> bool:
     """
     try:
         producer = await get_kafka_producer()
-    except Exception as exc:  # noqa: BLE001 - broker unreachable
+    except Exception as exc:
         logger.error("[RECOVERY] Kafka producer unavailable, event not published: %s", exc)
         return False
 
@@ -75,7 +75,7 @@ async def publish_event(topic: str, key: str, value: dict) -> bool:
                 value=value,
             )
             return True
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if attempt == _PUBLISH_ATTEMPTS - 1:
                 logger.error(
                     "[RECOVERY] Kafka publish failed after %s attempts on %s: %s",
@@ -134,7 +134,7 @@ class KafkaConsumerService:
                 value={"source_topic": self.topic, "error": error, "payload": payload},
             )
             logger.error("Message routed to DLQ topic %s", self.dlq_topic)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.critical("Failed to publish to DLQ, message lost: %s", exc)
 
     async def start(self):
@@ -160,7 +160,7 @@ class KafkaConsumerService:
 
                 try:
                     is_new = await self.redis.setnx(idempotency_key, "1")
-                except Exception as exc:  # noqa: BLE001 - Redis down: prefer progress
+                except Exception as exc:
                     logger.warning("Idempotency check unavailable: %s", exc)
                     is_new = True
 
@@ -171,8 +171,8 @@ class KafkaConsumerService:
 
                 try:
                     await self.redis.expire(idempotency_key, 86400 * 7)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # TTL refresh is best effort
+                    logger.debug("Could not refresh idempotency TTL: %s", exc)
 
                 max_retries = 3
                 for attempt in range(max_retries):
@@ -180,7 +180,7 @@ class KafkaConsumerService:
                         await self.process_message(payload)
                         await self.consumer.commit()
                         break
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         logger.error(
                             "Processing %s failed (attempt %s/%s): %s",
                             message_id,
@@ -194,7 +194,7 @@ class KafkaConsumerService:
                         else:
                             await asyncio.sleep(2**attempt)
 
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error("Consumer failure on %s: %s", self.topic, exc)
         finally:
             await self.consumer.stop()

@@ -45,16 +45,18 @@ class HealthResponse(BaseModel):
     uptime_seconds: float
     dependencies: list[DependencyHealth] = Field(default_factory=list)
 
-    model_config = {"json_schema_extra": {
-        "example": {
-            "status": "ok",
-            "version": "0.1.0",
-            "environment": "development",
-            "timestamp": "2026-09-30T15:00:00Z",
-            "uptime_seconds": 42.3,
-            "dependencies": [
-                {"name": "postgres", "status": "ok", "latency_ms": 1.2},
-                {"name": "redis", "status": "ok", "latency_ms": 0.4},
-            ],
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "status": "ok",
+                "version": "0.1.0",
+                "environment": "development",
+                "timestamp": "2026-09-30T15:00:00Z",
+                "uptime_seconds": 42.3,
+                "dependencies": [
+                    {"name": "postgres", "status": "ok", "latency_ms": 1.2},
+                    {"name": "redis", "status": "ok", "latency_ms": 0.4},
+                ],
+            }
         }
-    }}
+    }

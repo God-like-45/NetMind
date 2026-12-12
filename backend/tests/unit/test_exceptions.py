@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from http import HTTPStatus
 
-import pytest
-
 from netmind.core.exceptions import (
     AgentError,
     AuthenticationError,

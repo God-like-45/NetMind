@@ -24,6 +24,8 @@ export default function LoginPage() {
 
       const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
         method: "POST",
+        // Required so the browser stores the HttpOnly refresh cookie.
+        credentials: "include",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
         },

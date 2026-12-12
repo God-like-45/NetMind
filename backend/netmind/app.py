@@ -11,10 +11,8 @@ Design principles:
 
 from __future__ import annotations
 
-import time
-import uuid
-from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -57,14 +55,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
 
     await init_db()
-    
-    from netmind.core.kafka import get_kafka_producer, close_kafka_producer
+
+    from netmind.core.kafka import close_kafka_producer, get_kafka_producer
+
     try:
         await get_kafka_producer()
     except Exception as e:
         logger.warning(f"Kafka producer failed to connect on startup: {e}")
 
     from netmind.core.redis_client import init_redis
+
     try:
         await init_redis()
     except Exception as e:
@@ -75,10 +75,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield  # ← Application runs here
 
     logger.info("NetMind API shutting down")
-    
+
     from netmind.core.redis_client import close_redis
+
     await close_redis()
-    
+
     await close_kafka_producer()
     await close_db()
     logger.info("NetMind API shutdown complete")
@@ -138,9 +139,7 @@ def create_app() -> FastAPI:
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         if not settings.is_development:
-            response.headers["Strict-Transport-Security"] = (
-                "max-age=63072000; includeSubDomains"
-            )
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
     # ─── Production Engineering Middleware (Request ID, Timing, Rate Limiting) ──

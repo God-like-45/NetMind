@@ -9,12 +9,11 @@ internal service, and the body can no longer influence the filter.
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from typing import List, Optional
 
 from netmind.api.dependencies import Principal, get_principal, rag_roles_for
+from netmind.rag.generator import KnowledgeGenerator
 from netmind.rag.ingest import KnowledgeIngestor
 from netmind.rag.retriever import KnowledgeRetriever
-from netmind.rag.generator import KnowledgeGenerator
 
 router = APIRouter()
 ingestor = None
@@ -46,7 +45,7 @@ def get_generator():
 class IngestRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=200_000)
     metadata: dict = Field(default_factory=dict)
-    allowed_roles: List[str] = Field(
+    allowed_roles: list[str] = Field(
         default_factory=lambda: ["viewer"],
         description="Document roles permitted to retrieve this content",
     )
@@ -84,11 +83,15 @@ async def query_knowledge(req: QueryRequest, principal: Principal = Depends(get_
     r = get_retriever()
     g = get_generator()
 
-    user_roles = rag_roles_for(principal.user) if not principal.is_service else [
-        "admin",
-        "engineer",
-        "viewer",
-    ]
+    user_roles = (
+        rag_roles_for(principal.user)
+        if not principal.is_service
+        else [
+            "admin",
+            "engineer",
+            "viewer",
+        ]
+    )
 
     # 1. Retrieve context (RBAC applied inside the vector search)
     results = r.retrieve(req.query, user_roles, req.top_k)

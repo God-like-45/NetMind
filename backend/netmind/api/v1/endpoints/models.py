@@ -9,7 +9,6 @@ Behaviour notes:
 """
 
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -39,15 +38,15 @@ class ModelDetailsResponse(BaseModel):
     model_name: str
     version: str
     algorithm: str
-    features: List[str]
+    features: list[str]
     training_dataset: str
     evaluation_metrics: dict
-    last_trained: Optional[datetime] = None
-    last_deployed: Optional[datetime] = None
-    inference_latency: Optional[float] = None
-    error_rate: Optional[float] = None
+    last_trained: datetime | None = None
+    last_deployed: datetime | None = None
+    inference_latency: float | None = None
+    error_rate: float | None = None
     drift_status: str
-    drift_details: Optional[DriftDetails] = None
+    drift_details: DriftDetails | None = None
     data_available: bool = True
 
 
@@ -55,15 +54,15 @@ class DriftResult(BaseModel):
     metric: str
     status: str
     detected: bool
-    statistic: Optional[float] = None
-    p_value: Optional[float] = None
+    statistic: float | None = None
+    p_value: float | None = None
     reference_samples: int
     current_samples: int
     threshold: float
-    detail: Optional[str] = None
+    detail: str | None = None
 
 
-@router.get("/models", response_model=List[ModelDetailsResponse])
+@router.get("/models", response_model=list[ModelDetailsResponse])
 async def get_models_health(
     db: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(get_principal),
@@ -74,7 +73,7 @@ async def get_models_health(
             select(ModelHealth).order_by(ModelHealth.timestamp.desc()).limit(10)
         )
         records = result.scalars().all()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(status_code=500, detail="Could not read model health") from exc
 
     if not records:
@@ -91,7 +90,7 @@ async def get_models_health(
             )
         ]
 
-    models: List[ModelDetailsResponse] = []
+    models: list[ModelDetailsResponse] = []
     for record in records:
         drift_detected = bool(
             record.ks_p_value is not None
@@ -132,12 +131,12 @@ async def get_models_health(
     return models
 
 
-@router.post("/drift/run", response_model=List[DriftResult])
+@router.post("/models/drift/run", response_model=list[DriftResult])
 async def run_drift(
-    metric: Optional[str] = Query(
+    metric: str | None = Query(
         default=None, description="Single metric to check; omit to check all recorded metrics"
     ),
-    device_id: Optional[str] = Query(default=None),
+    device_id: str | None = Query(default=None),
     reference_hours: float = Query(default=1.0, gt=0, le=720),
     current_hours: float = Query(default=0.1, gt=0, le=168),
     persist: bool = Query(default=True),
@@ -171,7 +170,7 @@ async def run_drift(
             device_id=device_id,
             persist=persist,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await db.rollback()
         raise HTTPException(status_code=500, detail="Drift computation failed") from exc
 

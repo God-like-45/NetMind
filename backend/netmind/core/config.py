@@ -11,14 +11,16 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class PostgresSettings(BaseSettings):
     """PostgreSQL connection settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="POSTGRES_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="POSTGRES_", extra="ignore"
+    )
 
     host: str = "localhost"
     port: int = 5432
@@ -46,7 +48,9 @@ class PostgresSettings(BaseSettings):
 class RedisSettings(BaseSettings):
     """Redis connection settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="REDIS_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="REDIS_", extra="ignore"
+    )
 
     host: str = "localhost"
     port: int = 6379
@@ -63,7 +67,9 @@ class RedisSettings(BaseSettings):
 class KafkaSettings(BaseSettings):
     """Kafka connection and topic settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="KAFKA_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="KAFKA_", extra="ignore"
+    )
 
     bootstrap_servers: str = "localhost:9092"
 
@@ -98,7 +104,9 @@ class KafkaSettings(BaseSettings):
 class JWTSettings(BaseSettings):
     """JWT authentication settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="JWT_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="JWT_", extra="ignore"
+    )
 
     secret_key: SecretStr = Field(default=..., description="JWT signing secret - required")
     algorithm: str = "HS256"
@@ -109,7 +117,9 @@ class JWTSettings(BaseSettings):
 class OllamaSettings(BaseSettings):
     """Ollama LLM backend settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="OLLAMA_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="OLLAMA_", extra="ignore"
+    )
 
     host: str = "http://localhost:11434"
     model: str = "llama3.2:3b"
@@ -119,7 +129,9 @@ class OllamaSettings(BaseSettings):
 class MLflowSettings(BaseSettings):
     """MLflow tracking settings."""
 
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_prefix="MLFLOW_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), env_prefix="MLFLOW_", extra="ignore"
+    )
 
     tracking_uri: str = "http://localhost:5000"
     experiment_name: str = "netmind-anomaly-detection"
@@ -143,8 +155,8 @@ class Settings(BaseSettings):
     # ─── Application ─────────────────────────────────────────────────────────
     app_env: Literal["development", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    api_host: str = "0.0.0.0"
-    api_port: int = 8000
+    api_host: str = "0.0.0.0"  # noqa: S104 - containers must listen on all interfaces
+    api_port: int = 8001
     api_workers: int = 1
     api_cors_origins: list[str] | str = Field(
         default=["http://localhost:3000"],

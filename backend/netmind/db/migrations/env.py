@@ -11,12 +11,11 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
+from netmind.core.config import get_postgres_settings
+from netmind.models import Base
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from netmind.models import Base
-from netmind.core.config import get_postgres_settings
 
 config = context.config
 

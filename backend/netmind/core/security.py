@@ -15,8 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Union
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 from jose import jwt
@@ -73,8 +72,7 @@ def assert_secure_jwt_config() -> None:
         import logging
 
         logging.getLogger(__name__).warning(
-            "%s. Acceptable for local development only. "
-            "Generate one with: openssl rand -hex 32",
+            "%s. Acceptable for local development only. Generate one with: openssl rand -hex 32",
             message,
         )
         return
@@ -101,9 +99,7 @@ def get_internal_api_key() -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Constant-time bcrypt comparison of a plaintext password against a stored hash."""
     try:
-        return bcrypt.checkpw(
-            plain_password.encode("utf-8"), hashed_password.encode("utf-8")
-        )
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
     except (ValueError, TypeError):
         # Malformed/legacy hash: treat as a failed login rather than a 500.
         return False
@@ -114,11 +110,9 @@ def get_password_hash(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def create_access_token(
-    subject: Union[str, Any], expires_delta: timedelta | None = None
-) -> str:
+def create_access_token(subject: str, expires_delta: timedelta | None = None) -> str:
     """Create a signed JWT access token for `subject`."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if expires_delta is not None:
         expire = now + expires_delta
     else:
@@ -129,5 +123,29 @@ def create_access_token(
         "iat": now,
         "exp": expire,
         "jti": str(uuid.uuid4()),
+        "type": "access",
+    }
+    return jwt.encode(to_encode, get_secret_key(), algorithm=get_algorithm())
+
+
+def create_refresh_token(subject: str, expires_delta: timedelta | None = None) -> str:
+    """
+    Create a signed refresh token for `subject`.
+
+    Refresh tokens carry `type: refresh`, so the API can refuse to accept one as an access
+    token even if it is replayed in the Authorization header.
+    """
+    now = datetime.now(UTC)
+    if expires_delta is not None:
+        expire = now + expires_delta
+    else:
+        expire = now + timedelta(days=get_jwt_settings().refresh_token_expire_days)
+
+    to_encode = {
+        "sub": str(subject),
+        "iat": now,
+        "exp": expire,
+        "jti": str(uuid.uuid4()),
+        "type": "refresh",
     }
     return jwt.encode(to_encode, get_secret_key(), algorithm=get_algorithm())

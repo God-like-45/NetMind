@@ -12,20 +12,22 @@ Prefer `netmind.api.dependencies` for new endpoints.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Security
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-from pydantic import BaseModel
-
 from netmind.core.security import (
     get_algorithm,
     get_secret_key,
+)
+from netmind.core.security import (
     get_password_hash as _hash_password,
+)
+from netmind.core.security import (
     verify_password as _verify_password,
 )
+from pydantic import BaseModel
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login")
 
@@ -39,7 +41,7 @@ class Role:
 
 class TokenData(BaseModel):
     username: str
-    roles: List[str] = []
+    roles: list[str] = []
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -50,10 +52,10 @@ def get_password_hash(password: str) -> str:
     return _hash_password(password)
 
 
-def create_access_token(data: dict, expires_delta: Optional[int] = None) -> str:
+def create_access_token(data: dict, expires_delta: int | None = None) -> str:
     """Create a token from a claim dict. `expires_delta` is in seconds."""
     to_encode = data.copy()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     to_encode["exp"] = now + timedelta(seconds=expires_delta or 30 * 60)
     to_encode.setdefault("iat", now)
     return jwt.encode(to_encode, get_secret_key(), algorithm=get_algorithm())
@@ -68,7 +70,7 @@ def get_current_user(token: str = Security(oauth2_scheme)) -> TokenData:
     try:
         payload = jwt.decode(token, get_secret_key(), algorithms=[get_algorithm()])
         username = payload.get("sub")
-        roles: List[str] = payload.get("roles", [])
+        roles: list[str] = payload.get("roles", [])
         if username is None:
             raise credentials_exception
     except JWTError as exc:
@@ -76,7 +78,7 @@ def get_current_user(token: str = Security(oauth2_scheme)) -> TokenData:
     return TokenData(username=username, roles=roles)
 
 
-def require_roles(required_roles: List[str]):
+def require_roles(required_roles: list[str]):
     """Dependency factory enforcing that the caller holds one of `required_roles`."""
 
     def role_checker(current_user: TokenData = Security(get_current_user)) -> TokenData:

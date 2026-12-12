@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from netmind.api.dependencies import DbSession
-from netmind.schemas.health import HealthResponse, ServiceStatus
+from netmind.schemas.health import HealthResponse
 from netmind.services.health import get_health
 
 router = APIRouter(tags=["health"])
