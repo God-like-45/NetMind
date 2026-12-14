@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, Server, Activity, ShieldAlert, FileText, Settings, HeartPulse, HardDrive, Wifi, Clock, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Server, Activity, ShieldAlert, FileText, Settings, Clock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { apiFetch } from "@/lib/api";
 
 type Interface = {
   id: string;
@@ -36,14 +37,10 @@ type DeviceDetail = {
     location: string;
     status: string;
   };
-  metrics: {
-    cpu_utilization: number;
-    memory_utilization: number;
-    packet_loss: number;
-    latency: number;
-    uptime: string;
-    timestamp: string;
-  };
+  // The backend returns a dynamic dict keyed by whatever metric names are recorded
+  // (cpu_usage_percent, latency_ms, ...), not a fixed schema. The `timestamp`,
+  // `data_available` and `source` keys are added by the API.
+  metrics: Record<string, number | string | boolean | null>;
   interfaces: Interface[];
   incidents: Incident[];
   recent_config_changes: ConfigChange[];
@@ -59,17 +56,12 @@ export default function DeviceDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    
+
     async function fetchDevice() {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8001'}/api/v1/network/devices/${id}`);
-        if (!response.ok) {
-          if (response.status === 404) {
-            throw new Error('Device not found');
-          }
-          throw new Error('Failed to fetch device details');
-        }
-        const data = await response.json();
+        // apiFetch attaches the bearer token and redirects to /login on a 401,
+        // which the previous raw fetch() did not.
+        const data = await apiFetch<DeviceDetail>(`/api/v1/network/devices/${id}`);
         setDevice(data);
         setError(null);
       } catch (e: any) {
@@ -79,7 +71,7 @@ export default function DeviceDetailPage() {
         setLoading(false);
       }
     }
-    
+
     fetchDevice();
   }, [id]);
 
@@ -166,36 +158,29 @@ export default function DeviceDetailPage() {
               <Activity className="w-4 h-4" /> Operational Metrics
             </h2>
             <span className="text-xs text-gray-400 flex items-center gap-1">
-              <Clock className="w-3 h-3" /> Updated {new Date(device.metrics.timestamp).toLocaleTimeString()}
+              <Clock className="w-3 h-3" />
+              {typeof device.metrics.timestamp === "string"
+                ? `Updated ${new Date(device.metrics.timestamp).toLocaleTimeString()}`
+                : "No telemetry recorded"}
             </span>
           </div>
           
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-gray-50 p-4 rounded border border-gray-100">
-              <div className="text-gray-500 text-xs uppercase mb-1 flex items-center gap-1"><HeartPulse className="w-3 h-3"/> CPU Util</div>
-              <div className={`text-xl font-bold ${device.metrics.cpu_utilization > 80 ? 'text-red-600' : 'text-gray-900'}`}>
-                {device.metrics.cpu_utilization}%
-              </div>
+          {device.metrics.data_available === false ? (
+            <div className="text-sm text-gray-500 bg-gray-50 border border-gray-100 rounded p-4">
+              No telemetry recorded for this device yet. Start the telemetry worker to populate metric values.
             </div>
-            <div className="bg-gray-50 p-4 rounded border border-gray-100">
-              <div className="text-gray-500 text-xs uppercase mb-1 flex items-center gap-1"><HardDrive className="w-3 h-3"/> Mem Util</div>
-              <div className={`text-xl font-bold ${device.metrics.memory_utilization > 80 ? 'text-red-600' : 'text-gray-900'}`}>
-                {device.metrics.memory_utilization}%
-              </div>
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {Object.entries(device.metrics)
+                .filter(([k, v]) => !['timestamp', 'data_available', 'source'].includes(k) && typeof v === 'number')
+                .map(([k, v]) => (
+                  <div key={k} className="bg-gray-50 p-4 rounded border border-gray-100">
+                    <div className="text-gray-500 text-xs uppercase mb-1">{k}</div>
+                    <div className="text-xl font-bold text-gray-900">{v}</div>
+                  </div>
+                ))}
             </div>
-            <div className="bg-gray-50 p-4 rounded border border-gray-100">
-              <div className="text-gray-500 text-xs uppercase mb-1 flex items-center gap-1"><Wifi className="w-3 h-3"/> Pkt Loss</div>
-              <div className={`text-xl font-bold ${device.metrics.packet_loss > 1 ? 'text-red-600' : 'text-gray-900'}`}>
-                {device.metrics.packet_loss}%
-              </div>
-            </div>
-            <div className="bg-gray-50 p-4 rounded border border-gray-100">
-              <div className="text-gray-500 text-xs uppercase mb-1 flex items-center gap-1"><Activity className="w-3 h-3"/> Latency</div>
-              <div className={`text-xl font-bold ${device.metrics.latency > 100 ? 'text-red-600' : 'text-gray-900'}`}>
-                {device.metrics.latency}ms
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 

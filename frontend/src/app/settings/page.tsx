@@ -49,10 +49,14 @@ export default function SettingsPage() {
             </select>
           </div>
           
+              <p className="text-xs text-muted">
+                Values apply to this session only — server-side persistence for agent
+                parameters is not wired up yet.
+              </p>
               <div className="pt-4 flex justify-end items-center gap-4">
-                {isSaved && <span className="text-sm text-success font-medium">Settings saved successfully!</span>}
+                {isSaved && <span className="text-sm text-success font-medium">Settings applied to this session</span>}
                 <button type="submit" className="btn btn-primary">
-                  <Save className="w-4 h-4" /> Save Configuration
+                  <Save className="w-4 h-4" /> Apply Configuration
                 </button>
               </div>
             </form>

@@ -1,7 +1,8 @@
-'use client'
+'use client';
 
 import { Sidebar } from '@/components/layout/Sidebar'
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { api, apiFetch } from '@/lib/api'
 
 interface Incident {
@@ -120,7 +121,9 @@ export default function IncidentsPage() {
                   incidents.map((incident) => (
                     <tr key={incident.id}>
                       <td style={{ fontWeight: 500, paddingBottom: incident.description ? '8px' : undefined }}>
-                        {incident.title}
+                        <Link href={`/incidents/${incident.id}`} style={{ color: 'var(--color-text-primary)', fontWeight: 600 }}>
+                          {incident.title}
+                        </Link>
                         {incident.description && (
                           <div style={{ marginTop: '8px', fontSize: '0.85em', color: 'var(--color-text-secondary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
                             {incident.description}

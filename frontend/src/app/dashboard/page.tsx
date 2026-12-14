@@ -3,13 +3,14 @@
 import { useState, useEffect } from 'react'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopologyViewer } from '@/components/dashboard/TopologyViewer'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, type HealthResponse } from '@/lib/api'
 
 export default function DashboardPage() {
   const [activeIncidents, setActiveIncidents] = useState<number | string>('--');
   const [openAnomalies, setOpenAnomalies] = useState<number | string>('--');
   const [pendingApprovals, setPendingApprovals] = useState<number | string>('--');
   const [monitoredDevices, setMonitoredDevices] = useState<number | string>('--');
+  const [health, setHealth] = useState<HealthResponse | null>(null);
 
   useEffect(() => {
     // Fetch live data every 2 seconds
@@ -28,6 +29,13 @@ export default function DashboardPage() {
 
         const devData = await apiFetch<any[]>('/api/v1/network/devices');
         setMonitoredDevices(devData.length);
+
+        // Best-effort: a health failure should not blank the rest of the dashboard.
+        try {
+          setHealth(await apiFetch<HealthResponse>('/api/v1/health'));
+        } catch {
+          setHealth(null);
+        }
       } catch (err) {
         console.error("Error fetching live data", err);
       }
@@ -126,7 +134,7 @@ export default function DashboardPage() {
                 {pendingApprovals}
               </div>
               <div style={{ marginTop: '8px' }}>
-                <span className="badge badge-neutral">Phase 6</span>
+                <span className="badge badge-info">Awaiting Review</span>
               </div>
             </div>
           </div>
@@ -135,9 +143,11 @@ export default function DashboardPage() {
             <div className="card">
               <div className="card-header">
                 <span className="card-title">Infrastructure Health</span>
-                <span className="badge badge-info">Live</span>
+                <span className={`badge ${health?.status === 'ok' ? 'badge-ok' : 'badge-warning'}`}>
+                  {health ? `Live: ${health.status}` : 'Unreachable'}
+                </span>
               </div>
-              <SystemHealthPanel />
+              <SystemHealthPanel health={health} />
             </div>
 
             <div className="card" style={{ padding: '24px' }}>
@@ -150,35 +160,39 @@ export default function DashboardPage() {
   )
 }
 
-function SystemHealthPanel() {
-  const services = [
-    { name: 'API (FastAPI)', endpoint: 'GET /health', status: 'ok' as const },
-    { name: 'PostgreSQL', endpoint: 'pg_isready', status: 'ok' as const },
-    { name: 'Redis', endpoint: 'PING', status: 'ok' as const },
-    { name: 'Kafka', endpoint: 'broker-api-versions', status: 'ok' as const },
-    { name: 'MLflow', endpoint: 'http://mlflow:5000', status: 'neutral' as const },
-    { name: 'Ollama', endpoint: 'http://ollama:11434', status: 'neutral' as const },
-  ]
+function SystemHealthPanel({ health }: { health: HealthResponse | null }) {
+  if (!health) {
+    return (
+      <div>
+        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '16px', fontFamily: 'var(--font-mono)' }}>
+          Health endpoint not reachable. Check that the backend is running.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div>
       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', marginBottom: '16px', fontFamily: 'var(--font-mono)' }}>
-        Status reflects backend docker containers. Connected to live API.
+        Live from <code>/api/v1/health</code> &mdash; API v{health.version}, {health.environment}
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {services.map((svc) => (
-          <div key={svc.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--color-bg-elevated)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+        {health.dependencies.map((dep) => (
+          <div key={dep.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--color-bg-elevated)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div className={`status-dot ${svc.status}`} />
+              <div className={`status-dot ${dep.status === 'ok' ? 'ok' : 'error'}`} />
               <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', fontWeight: 500 }}>
-                {svc.name}
+                {dep.name}
               </span>
             </div>
             <code style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
-              {svc.endpoint}
+              {dep.status.toUpperCase()}{dep.latency_ms != null ? ` (${dep.latency_ms.toFixed(1)}ms)` : ''}
             </code>
           </div>
         ))}
+        {health.dependencies.length === 0 && (
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>No dependency checks reported.</p>
+        )}
       </div>
     </div>
   )

@@ -39,7 +39,7 @@ export default function ModelHealthPage() {
   useEffect(() => {
     async function fetchModels() {
       try {
-        // The backend mounts the models router at /api/v1, and its route is /models.
+        // The models router is mounted under /api/v1, and its health route is /models.
         const data = await apiFetch<ModelDetails[]>('/api/v1/models');
         setModels(data);
         if (data.length > 0) {
